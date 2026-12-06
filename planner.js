@@ -16,6 +16,8 @@ const metricKeys = ["kcal", "protein", "fat", "carbs"];
 const mealTolerance = 0.10;
 const eggGrams = 50;
 const oilGramsPerMl = 0.92;
+const edibleShare = {avocado:0.72, salmon:0.86, trout:0.86, shrimp:0.90};
+const planLimit = 4;
 
 function calculateTarget(profile) {
   const {age, height, weight, sex, activity, goal} = profile;
@@ -85,8 +87,9 @@ function fitDay(dishes, target, fixedSlot = -1) {
       const coefficients = totalGoal.map((value, index) => products[product][index + 2] * grams / (100 * value))
         .concat(mealGoals.map((value, index) => index === slot
           ? 0.35 * products[product][2] * grams / (100 * value) : 0));
-      const lower = product === "oil" ? 0.28 : 0.52;
-      const upper = product === "oil" ? 2.45 : 1.8;
+      const isOil = product === "oil" || product === "olive";
+      const lower = isOil ? 0.28 : 0.52;
+      const upper = isOil ? 2.45 : 1.8;
       return {product, slot, grams, coefficients, lower, upper, scale:1,
         norm:coefficients.reduce((sum, value) => sum + value * value, 0)};
     });
@@ -110,8 +113,8 @@ function fitDay(dishes, target, fixedSlot = -1) {
 
 function purchaseAmount(id, grams) {
   if (id === "egg") return Math.round(grams / eggGrams);
-  if (id === "oil") return Math.ceil(grams / oilGramsPerMl);
-  return grams;
+  if (priceBook[id][0] === "volume") return Math.ceil(grams / oilGramsPerMl);
+  return Math.ceil(grams / (edibleShare[id] || 1));
 }
 
 function makeBasket(days) {
@@ -148,7 +151,7 @@ function getDayCandidates(target, breakfasts, mains) {
       // Cover every breakfast and lunch with a spread of dinner proteins and prices.
       const count = Math.min(6, mains.length);
       for (let sample = 0; sample < count; sample++) {
-        const dinner = bySlot[2][(breakfastIndex * 3 + lunchIndex * 5 + sample) % mains.length];
+        const dinner = bySlot[2][(breakfastIndex * 3 + lunchIndex * 5 + Math.floor(sample * mains.length / count)) % mains.length];
         if (dinner.id === lunch.id && mains.length > 1) continue;
         const meals = fitDay([breakfast,lunch,dinner], target);
         const gap = nutritionGap(sumNutrition(meals), target);
@@ -161,6 +164,44 @@ function getDayCandidates(target, breakfasts, mains) {
   return (matching.length ? matching : ranked.slice(0, 60)).sort((a,b) => a.cost - b.cost || a.gap - b.gap);
 }
 
+function pickWeek(candidates, start, width, seed) {
+  const band = candidates.slice(start, start + width);
+  let available = band.slice();
+  return Array.from({length:7}, () => {
+    if (!available.length) available = band.slice();
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const index = Math.floor(seed / 4294967296 * available.length);
+    return available.splice(index, 1)[0].meals;
+  });
+}
+
+function chooseBudgetPlans(candidates, {min, max}) {
+  const matches = candidates.filter(plan => plan.cost >= min && plan.cost <= max);
+  const distanceToRange = cost => Math.max(min - cost, cost - max, 0);
+  const pool = matches.length ? matches : candidates.slice().sort((a,b) =>
+    distanceToRange(a.cost) - distanceToRange(b.cost) || a.gap - b.gap);
+  const byEstimate = new Map();
+  const priceKey = plan => Math.round(plan.cost / 50);
+  for (const plan of pool) {
+    const key = priceKey(plan);
+    const current = byEstimate.get(key);
+    if (!current || (matches.length && plan.variety > current.variety)) byEstimate.set(key, plan);
+  }
+  const unique = [...byEstimate.values()];
+  if (!matches.length) return unique.slice(0, planLimit);
+  const bottom = unique[0].cost;
+  const top = unique.at(-1).cost;
+  const count = Math.min(planLimit, unique.length);
+  const selected = [];
+  for (let index = 0; index < count; index++) {
+    const position = count === 1 ? 0.5 : index / (count - 1);
+    const ideal = bottom + (top - bottom) * position;
+    unique.sort((a,b) => Math.abs(a.cost - ideal) - Math.abs(b.cost - ideal) || b.variety - a.variety || a.gap - b.gap);
+    selected.push(unique.shift());
+  }
+  return selected.sort((a,b) => a.cost - b.cost);
+}
+
 function makePlans(target, budget, allowed) {
   const breakfasts = allowed.filter(id => recipes[id][1] === "breakfast");
   const mains = allowed.filter(id => recipes[id][1] === "main");
@@ -168,38 +209,19 @@ function makePlans(target, budget, allowed) {
   const candidates = getDayCandidates(target, breakfasts, mains);
   if (!candidates.length) return [];
   const distinct = new Map();
-  for (let seed = 0; seed < 144; seed++) {
-    const width = Math.min(candidates.length, 4 + seed % 9 * 6);
-    const band = Math.floor(seed / 9) / 15;
-    const offset = Math.floor((candidates.length - width) * band ** 2);
-    const selections = Array.from({length:7}, (_, day) =>
-      candidates[offset + (seed * 7 + day * (1 + seed % 5) + day * day) % width],
-    );
-    const days = selections.map(day => day.meals);
+  for (let seed = 0; seed < 480; seed++) {
+    const width = Math.min(candidates.length, 8 + seed % 6 * 5);
+    const band = Math.floor(seed / 12) / 39;
+    const offset = Math.floor((candidates.length - width) * band);
+    const days = pickWeek(candidates, offset, width, 7883 + seed * 739);
     const signature = days.map(day => day.map(meal => meal.id).join(",")).sort().join("|");
+    if (distinct.has(signature)) continue;
     const variety = new Set(days.flat().map(meal => meal.id)).size;
     distinct.set(signature, {days, variety, cost:makeBasket(days).total,
-      gap:Math.max(...selections.map(day => day.gap))});
+      gap:Math.max(...days.map(day => nutritionGap(sumNutrition(day), target)))});
   }
   const byPrice = [...distinct.values()].sort((a,b) => a.cost - b.cost || a.gap - b.gap);
-  const inBudget = byPrice.filter(plan => plan.cost <= budget);
-  const overBudget = byPrice.filter(plan => plan.cost > budget);
-  const comparison = inBudget.concat(overBudget.slice(0, Math.max(0, 8 - inBudget.length)));
-  const result = [comparison[0]];
-  const recipesIn = plan => new Set(plan.days.flat().map(meal => meal.id));
-  const entries = comparison.slice(1).map(plan => ({plan, ids:recipesIn(plan)}));
-  const chosen = [recipesIn(result[0])];
-  while (result.length < 8 && entries.length) {
-    entries.sort((a,b) => {
-      const distance = item => Math.min(...chosen.map(ids => Array.from(item.ids).filter(id => !ids.has(id)).length));
-      const fitBudget = Number(a.plan.cost > budget) - Number(b.plan.cost > budget);
-      return fitBudget || distance(b) - distance(a) || a.plan.cost - b.plan.cost || b.plan.variety - a.plan.variety;
-    });
-    const {plan, ids} = entries.shift();
-    result.push(plan);
-    chosen.push(ids);
-  }
-  return result.map((plan, index) => ({...plan, name:index === 0 ? "Экономный" : `Меню ${index + 1}`}));
+  return chooseBudgetPlans(byPrice, budget).map((plan, index) => ({...plan, name:`Меню ${index + 1}`}));
 }
 
 function changeMeal(days, day, slot, meal) {

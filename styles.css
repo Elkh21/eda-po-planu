@@ -87,6 +87,9 @@ legend { padding: 0; margin-bottom: .48rem; font-weight: 700; }
 .choice:has(input:checked) { background: #e4efd1; border-color: #658766; }
 input[type=radio], input[type=checkbox] { accent-color: var(--green); width: 1.08rem; height: 1.08rem; margin: 0; flex: none; }
 .choice-row { margin-top: .65rem; }
+.budget-presets { margin-block: .2rem .85rem; }
+.budget-presets .button { padding-inline: .7rem; }
+.budget-presets [aria-pressed=true] { background: #e4efd1; border-color: #60835a; }
 .error { margin-block: .6rem; color: #962e20; font-weight: 650; }
 .error:empty { display: none; }
 .notice { border-left: .22rem solid #a9bd84; background: #edf2e3; border-radius: .35rem; padding: .65rem .8rem; margin-block: .7rem 1rem; color: var(--green-dark); }
@@ -104,6 +107,9 @@ input[type=radio], input[type=checkbox] { accent-color: var(--green); width: 1.0
 .metrics dd { margin: .1rem 0 0; font-size: clamp(1rem, 3vw, 1.42rem); font-weight: 760; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .metrics small { font-size: .72em; font-weight: 600; }
 .plan-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .65rem; margin-bottom: 1.05rem; }
+.nutrition-goal { background: #edf2e3; border-radius: .65rem; padding: .7rem .85rem; margin-bottom: 1rem; }
+.nutrition-goal h2 { font: 700 1rem/1.35 var(--font-body); letter-spacing: 0; margin-bottom: .2rem; }
+.nutrition-goal p { color: var(--muted); }
 .plan-choice { width: 100%; justify-content: space-between; flex-wrap: wrap; background: var(--white); border-color: #aeb8a7; color: var(--ink); }
 .plan-choice:hover { background: #edf2e3; }
 .plan-choice[aria-pressed=true] { background: #e4efd1; border-color: #60835a; }

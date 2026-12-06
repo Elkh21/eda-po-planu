@@ -4,7 +4,9 @@ const stages = ["Параметры", "КБЖУ", "Бюджет", "Меню", "�
 const weekdays = [["Пн","Понедельник"], ["Вт","Вторник"], ["Ср","Среда"],
   ["Чт","Четверг"], ["Пт","Пятница"], ["Сб","Суббота"], ["Вс","Воскресенье"]];
 const mealNames = ["Завтрак", "Обед", "Ужин"];
-const demoBudget = 5000;
+const initialBudget = ["3500", "5000"];
+const budgetPresets = [[2000, 4000], [3000, 5000], [5000, 6000], [5000, 7000],
+  [6000, 8000], [5000, 10000], [10000, 15000]];
 const numberFormat = new Intl.NumberFormat("ru-RU", {maximumFractionDigits:0});
 const macroFormat = new Intl.NumberFormat("ru-RU", {minimumFractionDigits:1, maximumFractionDigits:1});
 const currencyFormat = new Intl.NumberFormat("ru-RU", {
@@ -12,6 +14,7 @@ const currencyFormat = new Intl.NumberFormat("ru-RU", {
 });
 const n = number => numberFormat.format(number);
 const rub = number => currencyFormat.format(number);
+const estimate = number => `≈ ${rub(Math.round(number / 50) * 50)}`;
 const home = document.querySelector("#home");
 const workspace = document.querySelector("#workspace");
 const progress = document.querySelector("#progress");
@@ -22,7 +25,8 @@ const announcement = document.querySelector("#announcement");
 const state = {
   step: -1,
   profile: {age:"", height:"", weight:"", sex:"", activity:"", goal:"maintain"},
-  budget: "",
+  budgetMin: initialBudget[0],
+  budgetMax: initialBudget[1],
   excluded: [],
   target: null,
   plans: [],
@@ -75,7 +79,10 @@ function showStep(step, focus = true) {
     return `<li><button type="button" data-action="step" data-step="${index}">${label}</button></li>`;
   }).join("")}</ol>`;
   stage.innerHTML = [profileForm, targetPreview, budgetForm, menuView, basketView][step]();
-  if (step === 2) syncExclusionGroups();
+  if (step === 2) {
+    syncExclusionGroups();
+    syncBudgetPresets();
+  }
   if (focus) {
     focusById("stage-title");
     window.scrollTo({top:0, behavior:"instant"});
@@ -137,11 +144,18 @@ function targetPreview() {
 
 function budgetForm() {
   return `<section class="panel">
-    ${panel("Бюджет и предпочтения", "Задай бюджет на 7 дней для одного человека. Из выбранных ограничений подберём блюда и варианты замены.")}
+    ${panel("Бюджет и предпочтения", "Задай диапазон расходов на 7 дней для одного человека. Подберём меню с разной стоимостью покупок.")}
     <form id="budget-form" autocomplete="off">
-      <div class="form-grid two-column">
-        ${renderNumberField("budget", "Бюджет на неделю, ₽", state.budget, 1, 100000, "Например, " + n(demoBudget) + "…")}
+      <fieldset><legend>Бюджет на неделю</legend>
+      <div class="choices budget-presets">
+        ${budgetPresets.map(([min, max]) => `<button type="button" class="button button-outline" data-action="budget-preset"
+          data-min="${min}" data-max="${max}" aria-pressed="false">${n(min)}–${n(max)} ₽</button>`).join("")}
       </div>
+      <div class="form-grid two-column">
+        ${renderNumberField("budgetMin", "От, ₽", state.budgetMin, 1, 100000, "Например, 3 500…")}
+        ${renderNumberField("budgetMax", "До, ₽", state.budgetMax, 1, 100000, "Например, 5 000…")}
+      </div>
+      </fieldset>
       <h2 class="sheet-heading">Какие продукты исключить?</h2>
       ${exclusionGroups.map(([name, ids, allLabel], index) => `<fieldset class="exclusion-group"><legend>${name}</legend>
         <div class="choices">
@@ -161,12 +175,18 @@ function getPlan() {
   return state.plans[state.planIndex];
 }
 
+function budgetPosition(total) {
+  if (total < Number(state.budgetMin)) return "Ниже диапазона";
+  if (total > Number(state.budgetMax)) return "Выше диапазона";
+  return "";
+}
+
 function budgetNote(total) {
-  const difference = state.budget - total;
-  const rounded = Math.round(difference * 100) / 100;
-  return rounded < 0
-    ? `<p class="notice warn">На ${rub(-rounded)} выше бюджета. Можно выбрать более экономное блюдо или изменить бюджет.</p>`
-    : `<p class="notice">${rounded ? `В пределах бюджета, запас ${rub(rounded)}.` : "Столько и было запланировано."}</p>`;
+  const range = `${rub(Number(state.budgetMin))}–${rub(Number(state.budgetMax))}`;
+  const position = budgetPosition(total);
+  return position
+    ? `<p class="notice warn">${position} ${range}.</p>`
+    : `<p class="notice">В пределах ${range}.</p>`;
 }
 
 function mealMacros(values) {
@@ -178,23 +198,29 @@ function menuView() {
   const daily = plan.days[state.day];
   const totals = sumNutrition(daily);
   const gap = nutritionGap(totals, state.target);
-  const aboveBudget = state.plans.every(option => option.cost > Number(state.budget));
+  const noBudgetMatch = state.plans.every(option => budgetPosition(option.cost));
   return `<section class="panel">
     ${panel("Меню на неделю", "Сравни варианты по стоимости. Открой любой день, чтобы посмотреть порции или заменить блюдо.")}
-    <div class="plan-choices" role="group" aria-label="Варианты меню">
-      ${state.plans.map((option, index) => `<button type="button" id="plan-${index}" class="button plan-choice"
-        data-action="plan" data-index="${index}" aria-pressed="${index === state.planIndex}">
-        <span>${option.name}</span><span class="plan-cost">${rub(option.cost)}</span>
-        ${option.cost > Number(state.budget) ? '<small class="plan-over">Выше бюджета</small>' : ""}</button>`).join("")}
+    <div class="nutrition-goal">
+      <h2>Дневная цель</h2>
+      <p>${mealMacros(state.target)}</p>
     </div>
-    ${aboveBudget ? '<p class="muted">Показаны ближайшие по цене варианты.</p>' : ""}
+    <div class="plan-choices" role="group" aria-label="Варианты меню">
+      ${state.plans.map((option, index) => {
+        const position = budgetPosition(option.cost);
+        return `<button type="button" id="plan-${index}" class="button plan-choice"
+        data-action="plan" data-index="${index}" aria-pressed="${index === state.planIndex}">
+        <span>${option.name}</span><span class="plan-cost">${estimate(option.cost)}</span>
+        ${position ? `<small class="plan-over">${position}</small>` : ""}</button>`;
+      }).join("")}
+    </div>
+    ${noBudgetMatch ? '<p class="muted">С текущими ограничениями нашлись только ближайшие по цене варианты.</p>' : ""}
     ${budgetNote(plan.cost)}
     <div class="days" role="group" aria-label="Дни недели">
       ${weekdays.map(([short, full], index) => `<button type="button" id="day-${index}"
         aria-label="${full}" aria-pressed="${index === state.day}" data-action="day" data-index="${index}">${short}</button>`).join("")}
     </div>
-    <h2 class="sheet-heading">${weekdays[state.day][1]} · КБЖУ за день</h2>
-    <p class="muted">Цель · ${mealMacros(state.target)}</p>
+    <h2 class="sheet-heading">${weekdays[state.day][1]}</h2>
     ${metrics(totals, true)}
     ${gap > mealTolerance ? `<p class="notice warn">В этот день максимальное отклонение от цели составляет ${Math.ceil(gap * 100)}%.</p>` : ""}
     <ul class="meal-list">
@@ -231,7 +257,7 @@ function basketView() {
   return `<section class="panel">
     <div class="basket-head">
       <div>${panel("Список покупок", "Собрали продукты из всех блюд. Покупки можно отмечать галочкой.")}</div>
-      <div class="basket-price">≈ ${rub(total)}</div>
+      <div class="basket-price">${estimate(total)}</div>
     </div>
     ${budgetNote(total)}
     <p class="muted">Весовые продукты посчитаны по нужному весу, фасованные — целыми упаковками. Цены ориентировочные.</p>
@@ -248,7 +274,8 @@ function basketView() {
     ).join("")}</div>
     <details class="price-sources">
       <summary>Источники цен</summary>
-      <p>Проверено 6 декабря 2026 г. Основа — открытые цены для Казани, данные Татарстанстата и открытые каталоги сетей. У каждой позиции указан источник. Это ориентиры из разных источников, поэтому сумма в одном конкретном магазине может отличаться.</p>
+      <p>Проверено 6 декабря 2026 г. Основные источники — открытые каталоги «Пятёрочки» и «Магнита». У каждой позиции указана использованная цена и её источник. Цена и наличие зависят от адреса и даты заказа.</p>
+      ${items.some(item => item.source === "lamb") ? '<p>Цену на мякоть баранины взяли у казанского «Мясника»: в доступных каталогах двух сетей её подтвердить не удалось.</p>' : ""}
       <ul>${items.map(priceReference).join("")}</ul>
     </details>
     ${actions("", 3)}
@@ -267,10 +294,12 @@ function persistForm(form) {
     }
   }
   if (form.id === "budget-form") {
-    const budget = values.get("budget");
+    const min = values.get("budgetMin");
+    const max = values.get("budgetMax");
     const excluded = values.getAll("excluded");
-    if (budget !== state.budget || excluded.join() !== state.excluded.join()) {
-      state.budget = budget;
+    if (min !== state.budgetMin || max !== state.budgetMax || excluded.join() !== state.excluded.join()) {
+      state.budgetMin = min;
+      state.budgetMax = max;
       state.excluded = excluded;
       state.plans = [];
     }
@@ -278,7 +307,8 @@ function persistForm(form) {
 }
 
 function buildPlan() {
-  state.plans = makePlans(state.target, Number(state.budget), getAllowedRecipes(state.excluded));
+  const budget = {min:Number(state.budgetMin), max:Number(state.budgetMax)};
+  state.plans = makePlans(state.target, budget, getAllowedRecipes(state.excluded));
   state.planIndex = 0;
   state.day = 0;
   state.checked.clear();
@@ -308,6 +338,10 @@ stage.addEventListener("submit", event => {
     state.target = target;
     showStep(1);
   } else {
+    if (Number(state.budgetMin) > Number(state.budgetMax)) {
+      showError("budget-error", "Укажи максимальную сумму не меньше минимальной.");
+      return;
+    }
     if (!state.plans.length) buildPlan();
     if (!state.plans.length) {
       showError("budget-error", "В каталоге мало блюд для такого набора ограничений. Измени ограничения, чтобы увидеть недельное меню.");
@@ -335,6 +369,18 @@ stage.addEventListener("change", event => {
   }
 });
 
+stage.addEventListener("input", event => {
+  if (event.target.name === "budgetMin" || event.target.name === "budgetMax") syncBudgetPresets();
+});
+
+function syncBudgetPresets() {
+  const min = stage.querySelector('[name="budgetMin"]').value;
+  const max = stage.querySelector('[name="budgetMax"]').value;
+  stage.querySelectorAll('[data-action="budget-preset"]').forEach(button => {
+    button.setAttribute("aria-pressed", String(min === button.dataset.min && max === button.dataset.max));
+  });
+}
+
 function syncExclusionGroups() {
   stage.querySelectorAll("[data-exclusion-group]").forEach(control => {
     const group = Array.from(control.closest("fieldset").querySelectorAll('input[name="excluded"]'));
@@ -358,8 +404,10 @@ function openMeal(slot, editing) {
   const meal = plan.days[state.day][slot];
   const title = editing ? `Замена · ${mealNames[slot].toLowerCase()}` : meal.name;
   let content = `<p>${meal.directions}</p><ul class="ingredients">${Object.entries(meal.ingredients).map(([id, grams]) =>
-    `<li>${products[id][0]} — ${n(purchaseAmount(id, grams))} ${id === "egg" ? "шт." : id === "oil" ? "мл" : "г"}</li>`,
-  ).join("")}</ul><p class="muted">Количество указано до приготовления.</p>`;
+    `<li>${products[id][0]} — ${priceBook[id][0] === "piece"
+      ? `${n(purchaseAmount(id, grams))} шт.`
+      : priceBook[id][0] === "volume" ? `${n(purchaseAmount(id, grams))} мл` : `${n(grams)} г`}</li>`,
+  ).join("")}</ul><p class="muted">Указан вес съедобной части до приготовления.</p>`;
   if (editing) {
     const type = slot === 0 ? "breakfast" : "main";
     const options = getAllowedRecipes(state.excluded)
@@ -377,7 +425,7 @@ function openMeal(slot, editing) {
       <ul class="option-list">${options.map(({id, replacement, cost, gap, kcal, protein, fat, carbs}) => {
         const delta = value => value === 0 ? "0" : `${value > 0 ? "+" : "−"}${n(Math.abs(value))}`;
         return `<li class="option-row"><div><h3>${replacement.name}</h3>
-          <p class="muted">${delta(kcal)} ккал · Б ${delta(protein)} г · Ж ${delta(fat)} г · У ${delta(carbs)} г<br>Корзина ${rub(cost)}${gap > mealTolerance ? ` · отклонение дня до ${Math.ceil(gap * 100)}%` : ""}</p></div>
+          <p class="muted">${delta(kcal)} ккал · Б ${delta(protein)} г · Ж ${delta(fat)} г · У ${delta(carbs)} г<br>Корзина ${estimate(cost)}${gap > mealTolerance ? ` · отклонение дня до ${Math.ceil(gap * 100)}%` : ""}</p></div>
           <button type="button" class="button button-outline" data-action="apply-meal" data-slot="${slot}" data-id="${id}" aria-label="Выбрать блюдо: ${replacement.name}">Выбрать</button></li>`;
       }).join("")}</ul>` : '<p class="notice">Для этого приёма пищи в каталоге нет другой подходящей замены.</p>';
   }
@@ -391,13 +439,18 @@ document.addEventListener("click", event => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
   const {action, index, step, slot, id} = button.dataset;
+  if (action === "budget-preset") {
+    stage.querySelector('[name="budgetMin"]').value = button.dataset.min;
+    stage.querySelector('[name="budgetMax"]').value = button.dataset.max;
+    syncBudgetPresets();
+  }
   if (action === "start") {
     persistForm(stage.querySelector("form"));
     showStep(state.step === -1 ? 0 : state.step);
   }
   if (action === "demo") {
     state.profile = {age:"27", height:"178", weight:"74", sex:"male", activity:"1.4", goal:"maintain"};
-    state.budget = String(demoBudget);
+    [state.budgetMin, state.budgetMax] = initialBudget;
     state.excluded = ["fish"];
     state.target = calculateTarget(state.profile);
     buildPlan();
@@ -427,7 +480,7 @@ document.addEventListener("click", event => {
     dialog.close();
     showStep(3, false);
     focusById(`replace-${slot}`);
-    status(`Блюдо заменено. Корзина ${rub(plan.cost)}.`);
+    status(`Блюдо заменено. Корзина ${estimate(plan.cost)}.`);
   }
 });
 
