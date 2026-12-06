@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5eb">
+  <meta name="description" content="Рассчитай ориентир КБЖУ, подбери меню на неделю и собери список покупок под свой бюджет.">
+  <title>Еда по плану — меню и список покупок на неделю</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./catalog.js"></script>
+  <script defer src="./planner.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <header class="shell header">
+    <a class="brand" href="#" aria-label="Еда по плану, главная"><span class="brand-mark" aria-hidden="true"></span><span>Еда по плану</span></a>
+    <nav aria-label="Основная навигация">
+      <a class="nav-link" href="#about">Как устроено</a>
+      <button class="button button-outline" type="button" data-action="start">Составить меню</button>
+    </nav>
+  </header>
+  <main class="shell" id="main">
+    <div id="home">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title">Меню на неделю<br><em>под твою цель</em></h1>
+          <p>Рассчитай КБЖУ, подбери блюда под свои вкусы и узнай, сколько примерно будут стоить покупки на неделю.</p>
+          <div class="actions">
+            <button type="button" class="button button-primary" data-action="start">Составить меню</button>
+            <button type="button" class="button button-quiet" data-action="demo">Попробовать на примере</button>
+          </div>
+        </div>
+        <figure class="hero-media">
+          <img src="./meal-prep.jpg" width="1448" height="1086" alt="Курица с крупой и овощами, йогурт с ягодами и салат с нутом" fetchpriority="high">
+        </figure>
+      </section>
+      <section class="overview" id="about" aria-labelledby="about-title">
+        <h2 id="about-title">От цели до покупок</h2>
+        <div class="overview-grid">
+          <article>
+            <span class="overview-icon icon-target" aria-hidden="true"></span>
+            <h3>Ориентир по КБЖУ</h3>
+            <p>Калории, белки, жиры и углеводы с учётом активности и цели.</p>
+          </article>
+          <article>
+            <span class="overview-icon icon-menu" aria-hidden="true"></span>
+            <h3>Меню на 7 дней</h3>
+            <p>Завтраки, обеды и ужины с порциями и возможностью заменить блюдо.</p>
+          </article>
+          <article>
+            <span class="overview-icon icon-list" aria-hidden="true"></span>
+            <h3>Список покупок</h3>
+            <p>Ингредиенты, количество упаковок и примерная стоимость корзины.</p>
+          </article>
+        </div>
+      </section>
+    </div>
+    <section id="workspace" class="workspace" aria-label="Составление меню" hidden>
+      <nav id="progress" aria-label="Этапы составления меню"></nav>
+      <div id="stage"></div>
+    </section>
+    <noscript><p class="notice">Включи JavaScript в браузере, чтобы рассчитать КБЖУ и составить меню.</p></noscript>
+  </main>
+  <footer class="shell footer">
+    <span>«Еда по плану» · Учебный прототип</span>
+    <span>КБЖУ и цены ориентировочные</span>
+  </footer>
+  <dialog id="meal-dialog" aria-labelledby="meal-dialog-title"></dialog>
+  <div id="announcement" class="visually-hidden" role="status"></div>
+</body>
+</html>
