@@ -4,6 +4,7 @@ const stages = ["Параметры", "КБЖУ", "Бюджет", "Меню", "�
 const weekdays = [["Пн","Понедельник"], ["Вт","Вторник"], ["Ср","Среда"],
   ["Чт","Четверг"], ["Пт","Пятница"], ["Сб","Суббота"], ["Вс","Воскресенье"]];
 const mealNames = ["Завтрак", "Обед", "Ужин"];
+const demoBudget = 5000;
 const numberFormat = new Intl.NumberFormat("ru-RU", {maximumFractionDigits:0});
 const macroFormat = new Intl.NumberFormat("ru-RU", {minimumFractionDigits:1, maximumFractionDigits:1});
 const currencyFormat = new Intl.NumberFormat("ru-RU", {
@@ -139,7 +140,7 @@ function budgetForm() {
     ${panel("Бюджет и предпочтения", "Задай бюджет на 7 дней для одного человека. Из выбранных ограничений подберём блюда и варианты замены.")}
     <form id="budget-form" autocomplete="off">
       <div class="form-grid two-column">
-        ${renderNumberField("budget", "Бюджет на неделю, ₽", state.budget, 1, 100000, "Например, 3 500…")}
+        ${renderNumberField("budget", "Бюджет на неделю, ₽", state.budget, 1, 100000, "Например, " + n(demoBudget) + "…")}
       </div>
       <h2 class="sheet-heading">Какие продукты исключить?</h2>
       ${exclusionGroups.map(([name, ids, allLabel], index) => `<fieldset class="exclusion-group"><legend>${name}</legend>
@@ -396,7 +397,7 @@ document.addEventListener("click", event => {
   }
   if (action === "demo") {
     state.profile = {age:"27", height:"178", weight:"74", sex:"male", activity:"1.4", goal:"maintain"};
-    state.budget = "3500";
+    state.budget = String(demoBudget);
     state.excluded = ["fish"];
     state.target = calculateTarget(state.profile);
     buildPlan();
