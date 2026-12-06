@@ -87,9 +87,6 @@ legend { padding: 0; margin-bottom: .48rem; font-weight: 700; }
 .choice:has(input:checked) { background: #e4efd1; border-color: #658766; }
 input[type=radio], input[type=checkbox] { accent-color: var(--green); width: 1.08rem; height: 1.08rem; margin: 0; flex: none; }
 .choice-row { margin-top: .65rem; }
-.budget-presets { margin-block: .2rem .85rem; }
-.budget-presets .button { padding-inline: .7rem; }
-.budget-presets [aria-pressed=true] { background: #e4efd1; border-color: #60835a; }
 .error { margin-block: .6rem; color: #962e20; font-weight: 650; }
 .error:empty { display: none; }
 .notice { border-left: .22rem solid #a9bd84; background: #edf2e3; border-radius: .35rem; padding: .65rem .8rem; margin-block: .7rem 1rem; color: var(--green-dark); }

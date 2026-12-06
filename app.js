@@ -4,9 +4,6 @@ const stages = ["Параметры", "КБЖУ", "Бюджет", "Меню", "�
 const weekdays = [["Пн","Понедельник"], ["Вт","Вторник"], ["Ср","Среда"],
   ["Чт","Четверг"], ["Пт","Пятница"], ["Сб","Суббота"], ["Вс","Воскресенье"]];
 const mealNames = ["Завтрак", "Обед", "Ужин"];
-const initialBudget = ["3500", "5000"];
-const budgetPresets = [[2000, 4000], [3000, 5000], [5000, 6000], [5000, 7000],
-  [6000, 8000], [5000, 10000], [10000, 15000]];
 const numberFormat = new Intl.NumberFormat("ru-RU", {maximumFractionDigits:0});
 const macroFormat = new Intl.NumberFormat("ru-RU", {minimumFractionDigits:1, maximumFractionDigits:1});
 const currencyFormat = new Intl.NumberFormat("ru-RU", {
@@ -25,8 +22,8 @@ const announcement = document.querySelector("#announcement");
 const state = {
   step: -1,
   profile: {age:"", height:"", weight:"", sex:"", activity:"", goal:"maintain"},
-  budgetMin: initialBudget[0],
-  budgetMax: initialBudget[1],
+  budgetMin: "",
+  budgetMax: "",
   excluded: [],
   target: null,
   plans: [],
@@ -79,20 +76,17 @@ function showStep(step, focus = true) {
     return `<li><button type="button" data-action="step" data-step="${index}">${label}</button></li>`;
   }).join("")}</ol>`;
   stage.innerHTML = [profileForm, targetPreview, budgetForm, menuView, basketView][step]();
-  if (step === 2) {
-    syncExclusionGroups();
-    syncBudgetPresets();
-  }
+  if (step === 2) syncExclusionGroups();
   if (focus) {
     focusById("stage-title");
     window.scrollTo({top:0, behavior:"instant"});
   }
 }
 
-function renderNumberField(name, label, value, min, max, placeholder, step = 1) {
+function renderNumberField(name, label, value, min, max, placeholder = "", step = 1) {
   return `<label class="field">${label}
     <input required name="${name}" type="number" inputmode="${step === 1 ? "numeric" : "decimal"}"
-      min="${min}" max="${max}" step="${step}" value="${value}" placeholder="${placeholder}">
+      min="${min}" max="${max}" step="${step}" value="${value}"${placeholder ? ` placeholder="${placeholder}"` : ""}>
   </label>`;
 }
 
@@ -147,13 +141,9 @@ function budgetForm() {
     ${panel("Бюджет и предпочтения", "Задай диапазон расходов на 7 дней для одного человека. Подберём меню с разной стоимостью покупок.")}
     <form id="budget-form" autocomplete="off">
       <fieldset><legend>Бюджет на неделю</legend>
-      <div class="choices budget-presets">
-        ${budgetPresets.map(([min, max]) => `<button type="button" class="button button-outline" data-action="budget-preset"
-          data-min="${min}" data-max="${max}" aria-pressed="false">${n(min)}–${n(max)} ₽</button>`).join("")}
-      </div>
       <div class="form-grid two-column">
-        ${renderNumberField("budgetMin", "От, ₽", state.budgetMin, 1, 100000, "Например, 3 500…")}
-        ${renderNumberField("budgetMax", "До, ₽", state.budgetMax, 1, 100000, "Например, 5 000…")}
+        ${renderNumberField("budgetMin", "От, ₽", state.budgetMin, 1, 100000)}
+        ${renderNumberField("budgetMax", "До, ₽", state.budgetMax, 1, 100000)}
       </div>
       </fieldset>
       <h2 class="sheet-heading">Какие продукты исключить?</h2>
@@ -369,18 +359,6 @@ stage.addEventListener("change", event => {
   }
 });
 
-stage.addEventListener("input", event => {
-  if (event.target.name === "budgetMin" || event.target.name === "budgetMax") syncBudgetPresets();
-});
-
-function syncBudgetPresets() {
-  const min = stage.querySelector('[name="budgetMin"]').value;
-  const max = stage.querySelector('[name="budgetMax"]').value;
-  stage.querySelectorAll('[data-action="budget-preset"]').forEach(button => {
-    button.setAttribute("aria-pressed", String(min === button.dataset.min && max === button.dataset.max));
-  });
-}
-
 function syncExclusionGroups() {
   stage.querySelectorAll("[data-exclusion-group]").forEach(control => {
     const group = Array.from(control.closest("fieldset").querySelectorAll('input[name="excluded"]'));
@@ -439,21 +417,17 @@ document.addEventListener("click", event => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
   const {action, index, step, slot, id} = button.dataset;
-  if (action === "budget-preset") {
-    stage.querySelector('[name="budgetMin"]').value = button.dataset.min;
-    stage.querySelector('[name="budgetMax"]').value = button.dataset.max;
-    syncBudgetPresets();
-  }
   if (action === "start") {
     persistForm(stage.querySelector("form"));
     showStep(state.step === -1 ? 0 : state.step);
   }
   if (action === "demo") {
     state.profile = {age:"27", height:"178", weight:"74", sex:"male", activity:"1.4", goal:"maintain"};
-    [state.budgetMin, state.budgetMax] = initialBudget;
+    state.budgetMin = "";
+    state.budgetMax = "";
     state.excluded = ["fish"];
     state.target = calculateTarget(state.profile);
-    buildPlan();
+    state.plans = [];
     showStep(1);
   }
   if (action === "next") showStep(state.step + 1);
