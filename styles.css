@@ -91,19 +91,24 @@ input[type=radio], input[type=checkbox] { accent-color: var(--green); width: 1.0
 .error:empty { display: none; }
 .notice { border-left: .22rem solid #a9bd84; background: #edf2e3; border-radius: .35rem; padding: .65rem .8rem; margin-block: .7rem 1rem; color: var(--green-dark); }
 .notice.warn { border-color: #bd7d4e; background: #fbefe4; color: var(--alert); }
-.method { margin-block: 1.15rem; color: var(--muted); }
-.method summary { cursor: pointer; font-weight: 650; color: var(--green-dark); }
-.method p { margin-block: .45rem; }
+.target-note { margin-block: .75rem 1.1rem; }
+.exclusion-group { border-block-start: 1px solid var(--line); padding-block-start: .45rem; }
+.exclusion-group legend { padding-inline-end: .5rem; }
+.price-sources { margin-block: 1.15rem; color: var(--muted); }
+.price-sources summary { cursor: pointer; font-weight: 650; color: var(--green-dark); }
+.price-sources p, .price-sources li { margin-block: .45rem; }
+.price-sources ul { padding-inline-start: 1.35rem; }
 .metrics { display: grid; grid-template-columns: repeat(4,minmax(0, 1fr)); gap: .55rem; padding: 0; margin: .9rem 0 1rem; }
 .metrics div { min-width: 0; border-radius: .55rem; background: #edf2e3; padding: .6rem .65rem; }
 .metrics dt { color: var(--muted); font-size: .86rem; }
 .metrics dd { margin: .1rem 0 0; font-size: clamp(1rem, 3vw, 1.42rem); font-weight: 760; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .metrics small { font-size: .72em; font-weight: 600; }
-.plan-choices { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: .65rem; margin-bottom: 1.3rem; }
+.plan-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .65rem; margin-bottom: 1.05rem; }
 .plan-choice { width: 100%; justify-content: space-between; flex-wrap: wrap; background: var(--white); border-color: #aeb8a7; color: var(--ink); }
 .plan-choice:hover { background: #edf2e3; }
 .plan-choice[aria-pressed=true] { background: #e4efd1; border-color: #60835a; }
-.plan-choice span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-cost { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-over { color: var(--alert); text-align: left; width: 100%; }
 .sheet-heading { font-size: clamp(1.7rem, 3vw, 2.15rem); margin-bottom: .6rem; }
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .32rem; margin-block: 1rem; }
 .days button { min-width: 0; border: 1px solid var(--line); border-radius: .5rem; background: var(--white); padding: .58rem .2rem; min-height: 2.75rem; color: var(--ink); font-weight: 650; }

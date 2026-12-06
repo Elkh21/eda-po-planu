@@ -5,8 +5,9 @@ const weekdays = [["Пн","Понедельник"], ["Вт","Вторник"], 
   ["Чт","Четверг"], ["Пт","Пятница"], ["Сб","Суббота"], ["Вс","Воскресенье"]];
 const mealNames = ["Завтрак", "Обед", "Ужин"];
 const numberFormat = new Intl.NumberFormat("ru-RU", {maximumFractionDigits:0});
+const macroFormat = new Intl.NumberFormat("ru-RU", {minimumFractionDigits:1, maximumFractionDigits:1});
 const currencyFormat = new Intl.NumberFormat("ru-RU", {
-  style:"currency", currency:"RUB", maximumFractionDigits:0,
+  style:"currency", currency:"RUB", minimumFractionDigits:0, maximumFractionDigits:2,
 });
 const n = number => numberFormat.format(number);
 const rub = number => currencyFormat.format(number);
@@ -29,10 +30,10 @@ const state = {
   checked: new Set(),
 };
 
-function metrics(values) {
+function metrics(values, daily = false) {
   const labels = ["Калории", "Белки", "Жиры", "Углеводы"];
   return `<dl class="metrics">${metricKeys.map((key, index) =>
-    `<div><dt>${labels[index]}</dt><dd>${n(values[key])} <small>${index === 0 ? "ккал" : "г"}</small></dd></div>`,
+    `<div><dt>${labels[index]}</dt><dd>${daily && index ? macroFormat.format(values[key]) : n(values[key])} <small>${index === 0 ? "ккал" : "г"}</small></dd></div>`,
   ).join("")}</dl>`;
 }
 
@@ -73,6 +74,7 @@ function showStep(step, focus = true) {
     return `<li><button type="button" data-action="step" data-step="${index}">${label}</button></li>`;
   }).join("")}</ol>`;
   stage.innerHTML = [profileForm, targetPreview, budgetForm, menuView, basketView][step]();
+  if (step === 2) syncExclusionGroups();
   if (focus) {
     focusById("stage-title");
     window.scrollTo({top:0, behavior:"instant"});
@@ -127,14 +129,7 @@ function targetPreview() {
   return `<section class="panel">
     ${panel("Твой дневной ориентир", `Цель — ${goals[state.profile.goal].label.toLowerCase()}. Для поддержания веса расчёт даёт около ${n(state.target.maintenance)} ккал в день.`)}
     ${metrics(state.target)}
-    <details class="method">
-      <summary>Как рассчитаны цифры</summary>
-      <p>Оцениваем расход в покое по формуле Миффлина — Сан Жеора и учитываем активность. В прототипе для снижения и набора веса применяем поправку −10% и +10% соответственно. Белки, жиры и углеводы распределяем в пределах общих диапазонов для взрослых.</p>
-      <p>Результат приблизительный. Калькулятор рассчитан на взрослых вне беременности и грудного вскармливания.</p>
-      <p><a href="https://pubmed.ncbi.nlm.nih.gov/2305711/?dopt=Abstract" target="_blank" rel="noopener noreferrer">Формула</a> ·
-        <a href="https://www.efsa.europa.eu/sites/default/files/2017_09_DRVs_summary_report.pdf#page=22" target="_blank" rel="noopener noreferrer">Уровни активности</a> ·
-        <a href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html" target="_blank" rel="noopener noreferrer">Диапазоны БЖУ</a></p>
-    </details>
+    <p class="muted target-note">Приблизительная оценка для взрослых вне беременности и грудного вскармливания.</p>
     ${actions("Указать бюджет и вкусы", 0)}
   </section>`;
 }
@@ -146,11 +141,15 @@ function budgetForm() {
       <div class="form-grid two-column">
         ${renderNumberField("budget", "Бюджет на неделю, ₽", state.budget, 1, 100000, "Например, 3 500…")}
       </div>
-      <fieldset><legend>Какие продукты исключить?</legend>
-        <div class="choices">${exclusions.map(([id, label]) =>
-          `<label class="choice"><input type="checkbox" name="excluded" value="${id}" ${state.excluded.includes(id) ? "checked" : ""}>${label}</label>`,
-        ).join("")}</div>
-      </fieldset>
+      <h2 class="sheet-heading">Какие продукты исключить?</h2>
+      ${exclusionGroups.map(([name, ids, allLabel], index) => `<fieldset class="exclusion-group"><legend>${name}</legend>
+        <div class="choices">
+          ${allLabel ? `<label class="choice"><input type="checkbox" data-exclusion-group="${index}">${allLabel}</label>` : ""}
+          ${ids.map(id => {
+            const [,label] = exclusions.find(item => item[0] === id);
+            return `<label class="choice"><input type="checkbox" name="excluded" value="${id}" ${state.excluded.includes(id) ? "checked" : ""}>${label}</label>`;
+          }).join("")}
+        </div></fieldset>`).join("")}
       <p class="error" id="budget-error" role="alert" tabindex="-1"></p>
       ${actions("Подобрать меню", 1, "submit")}
     </form>
@@ -163,34 +162,44 @@ function getPlan() {
 
 function budgetNote(total) {
   const difference = state.budget - total;
-  return difference < 0
-    ? `<p class="notice warn">На ${rub(-difference)} выше бюджета. Можно выбрать более экономное блюдо или изменить бюджет.</p>`
-    : `<p class="notice">${difference ? `В пределах бюджета, запас ${rub(difference)}.` : "Столько и было запланировано."}</p>`;
+  const rounded = Math.round(difference * 100) / 100;
+  return rounded < 0
+    ? `<p class="notice warn">На ${rub(-rounded)} выше бюджета. Можно выбрать более экономное блюдо или изменить бюджет.</p>`
+    : `<p class="notice">${rounded ? `В пределах бюджета, запас ${rub(rounded)}.` : "Столько и было запланировано."}</p>`;
+}
+
+function mealMacros(values) {
+  return `${n(values.kcal)} ккал · Белки ${n(values.protein)} г · Жиры ${n(values.fat)} г · Углеводы ${n(values.carbs)} г`;
 }
 
 function menuView() {
   const plan = getPlan();
   const daily = plan.days[state.day];
+  const totals = sumNutrition(daily);
+  const gap = nutritionGap(totals, state.target);
+  const aboveBudget = state.plans.every(option => option.cost > Number(state.budget));
   return `<section class="panel">
     ${panel("Меню на неделю", "Сравни варианты по стоимости. Открой любой день, чтобы посмотреть порции или заменить блюдо.")}
     <div class="plan-choices" role="group" aria-label="Варианты меню">
       ${state.plans.map((option, index) => `<button type="button" id="plan-${index}" class="button plan-choice"
         data-action="plan" data-index="${index}" aria-pressed="${index === state.planIndex}">
-        <span>${option.name}</span><span>${rub(option.cost)}</span></button>`).join("")}
+        <span>${option.name}</span><span class="plan-cost">${rub(option.cost)}</span>
+        ${option.cost > Number(state.budget) ? '<small class="plan-over">Выше бюджета</small>' : ""}</button>`).join("")}
     </div>
+    ${aboveBudget ? '<p class="muted">Показаны ближайшие по цене варианты.</p>' : ""}
     ${budgetNote(plan.cost)}
-    <h2 class="sheet-heading">Среднее за день</h2>
-    <p class="muted">Цель ${n(state.target.kcal)} ккал · Б ${n(state.target.protein)} г · Ж ${n(state.target.fat)} г · У ${n(state.target.carbs)} г</p>
-    ${metrics(sumNutrition(plan.days.flat(), 7))}
     <div class="days" role="group" aria-label="Дни недели">
       ${weekdays.map(([short, full], index) => `<button type="button" id="day-${index}"
         aria-label="${full}" aria-pressed="${index === state.day}" data-action="day" data-index="${index}">${short}</button>`).join("")}
     </div>
-    <h2 class="sheet-heading">${weekdays[state.day][1]}</h2>
+    <h2 class="sheet-heading">${weekdays[state.day][1]} · КБЖУ за день</h2>
+    <p class="muted">Цель · ${mealMacros(state.target)}</p>
+    ${metrics(totals, true)}
+    ${gap > mealTolerance ? `<p class="notice warn">В этот день максимальное отклонение от цели составляет ${Math.ceil(gap * 100)}%.</p>` : ""}
     <ul class="meal-list">
       ${daily.map((meal, slot) => `<li class="meal-row">
         <div><p class="meal-slot">${mealNames[slot]}</p><h3>${meal.name}</h3>
-          <p class="muted">${n(meal.nutrition.kcal)} ккал · ${n(meal.nutrition.protein)} г белка</p></div>
+          <p class="muted">${mealMacros(meal.nutrition)}</p></div>
         <div class="meal-actions">
           <button type="button" class="button button-quiet" data-action="recipe" id="recipe-${slot}" data-slot="${slot}" aria-label="Рецепт: ${meal.name}">Рецепт</button>
           <button type="button" class="button button-outline" data-action="replace" id="replace-${slot}" data-slot="${slot}" aria-label="Заменить блюдо: ${meal.name}">Заменить</button>
@@ -198,6 +207,21 @@ function menuView() {
     </ul>
     ${actions("К списку покупок", 2)}
   </section>`;
+}
+
+function shoppingAmount(item) {
+  const {amount, unit, packs, size} = item;
+  if (unit === "weighed") return `${n(amount)} г на развес`;
+  const measurement = unit === "piece" ? "шт." : unit === "volume" ? "мл" : "г";
+  const packageName = unit === "volume" ? "бут." : "уп.";
+  return `Нужно ${n(amount)} ${measurement} · купить ${n(packs)} ${packageName} по ${n(size)} ${measurement}`;
+}
+
+function priceReference(item) {
+  const [label, url] = priceSources[item.source];
+  const {unit, size, price} = item;
+  const basis = unit === "weighed" ? "1 кг" : `${n(size)} ${unit === "piece" ? "шт." : unit === "volume" ? "мл" : "г"}`;
+  return `<li><strong>${item.name}</strong> · ${rub(price)} за ${basis} · <a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a></li>`;
 }
 
 function basketView() {
@@ -209,18 +233,23 @@ function basketView() {
       <div class="basket-price">≈ ${rub(total)}</div>
     </div>
     ${budgetNote(total)}
-    <p class="muted">В сумме учтены целые упаковки. Цены демонстрационные.</p>
+    <p class="muted">Весовые продукты посчитаны по нужному весу, фасованные — целыми упаковками. Цены ориентировочные.</p>
     <div class="basket-list">${groups.map(group =>
       `<section class="basket-section"><h3>${group}</h3><ul class="basket-list">
       ${items.filter(item => item.group === group).map(item =>
         `<li class="basket-item">
           <label><input type="checkbox" name="grocery" value="${item.id}" ${state.checked.has(item.id) ? "checked" : ""}>
-            <span><span class="item-name">${item.name}</span><small>Нужно ${n(item.grams)} г · купить ${n(item.packs)} × ${n(item.pack)} г</small></span>
+            <span><span class="item-name">${item.name}</span><small>${shoppingAmount(item)}</small></span>
           </label>
           <strong>${rub(item.cost)}</strong>
         </li>`,
       ).join("")}</ul></section>`,
     ).join("")}</div>
+    <details class="price-sources">
+      <summary>Источники цен</summary>
+      <p>Проверено 6 декабря 2026 г. Основа — открытые цены для Казани, данные Татарстанстата и открытые каталоги сетей. У каждой позиции указан источник. Это ориентиры из разных источников, поэтому сумма в одном конкретном магазине может отличаться.</p>
+      <ul>${items.map(priceReference).join("")}</ul>
+    </details>
     ${actions("", 3)}
   </section>`;
 }
@@ -296,34 +325,58 @@ stage.addEventListener("change", event => {
     const description = activityLevels.find(([id]) => id === event.target.value);
     document.getElementById("activity-tip").textContent = description?.[2] || "Учитывай повседневное движение и тренировки.";
   }
+  if (event.target.hasAttribute("data-exclusion-group")) {
+    const field = event.target.closest("fieldset");
+    field.querySelectorAll('input[name="excluded"]').forEach(input => { input.checked = event.target.checked; });
+  }
+  if (event.target.name === "excluded" || event.target.hasAttribute("data-exclusion-group")) {
+    syncExclusionGroups();
+  }
 });
+
+function syncExclusionGroups() {
+  stage.querySelectorAll("[data-exclusion-group]").forEach(control => {
+    const group = Array.from(control.closest("fieldset").querySelectorAll('input[name="excluded"]'));
+    control.checked = group.every(input => input.checked);
+    control.indeterminate = !control.checked && group.some(input => input.checked);
+  });
+}
+
+function getReplacement(id, slot, plan) {
+  const daily = plan.days[state.day].map((current, position) =>
+    position === slot ? getMeal(id, slot, state.target) : current,
+  );
+  const fitted = fitDay(daily, state.target, slot);
+  const days = changeMeal(plan.days, state.day, slot, fitted[slot]);
+  return {days, replacement:fitted[slot], cost:makeBasket(days).total,
+    gap:nutritionGap(sumNutrition(fitted), state.target)};
+}
 
 function openMeal(slot, editing) {
   const plan = getPlan();
   const meal = plan.days[state.day][slot];
   const title = editing ? `Замена · ${mealNames[slot].toLowerCase()}` : meal.name;
   let content = `<p>${meal.directions}</p><ul class="ingredients">${Object.entries(meal.ingredients).map(([id, grams]) =>
-    `<li>${products[id][0]} — ${n(grams)} г</li>`,
+    `<li>${products[id][0]} — ${n(purchaseAmount(id, grams))} ${id === "egg" ? "шт." : id === "oil" ? "мл" : "г"}</li>`,
   ).join("")}</ul><p class="muted">Количество указано до приготовления.</p>`;
   if (editing) {
     const type = slot === 0 ? "breakfast" : "main";
     const options = getAllowedRecipes(state.excluded)
       .filter(id => id !== meal.id && recipes[id][1] === type)
       .map(id => {
-        const replacement = getMeal(id, slot, state.target);
-        const cost = makeBasket(changeMeal(plan.days, state.day, slot, replacement)).total;
+        const {replacement, cost, gap} = getReplacement(id, slot, plan);
         const kcal = Math.round(replacement.nutrition.kcal - meal.nutrition.kcal);
         const [protein, fat, carbs] = ["protein", "fat", "carbs"].map(key =>
           Math.round(replacement.nutrition[key] - meal.nutrition[key]),
         );
-        return {id, replacement, cost, kcal, protein, fat, carbs};
+        return {id, replacement, cost, gap, kcal, protein, fat, carbs};
       })
-      .sort((a, b) => Math.abs(a.protein) - Math.abs(b.protein) || a.cost - b.cost);
+      .sort((a, b) => a.gap - b.gap || a.cost - b.cost);
     content = options.length ? `<p class="muted">Изменения КБЖУ за день и суммы покупок за неделю.</p>
-      <ul class="option-list">${options.map(({id, replacement, cost, kcal, protein, fat, carbs}) => {
+      <ul class="option-list">${options.map(({id, replacement, cost, gap, kcal, protein, fat, carbs}) => {
         const delta = value => value === 0 ? "0" : `${value > 0 ? "+" : "−"}${n(Math.abs(value))}`;
         return `<li class="option-row"><div><h3>${replacement.name}</h3>
-          <p class="muted">${delta(kcal)} ккал · Б ${delta(protein)} г · Ж ${delta(fat)} г · У ${delta(carbs)} г<br>Корзина ${rub(cost)} (${delta(cost - plan.cost)} ₽)</p></div>
+          <p class="muted">${delta(kcal)} ккал · Б ${delta(protein)} г · Ж ${delta(fat)} г · У ${delta(carbs)} г<br>Корзина ${rub(cost)}${gap > mealTolerance ? ` · отклонение дня до ${Math.ceil(gap * 100)}%` : ""}</p></div>
           <button type="button" class="button button-outline" data-action="apply-meal" data-slot="${slot}" data-id="${id}" aria-label="Выбрать блюдо: ${replacement.name}">Выбрать</button></li>`;
       }).join("")}</ul>` : '<p class="notice">Для этого приёма пищи в каталоге нет другой подходящей замены.</p>';
   }
@@ -365,10 +418,10 @@ document.addEventListener("click", event => {
   }
   if (action === "recipe" || action === "replace") openMeal(Number(slot), action === "replace");
   if (action === "apply-meal") {
-    const meal = getMeal(id, Number(slot), state.target);
     const plan = getPlan();
-    plan.days = changeMeal(plan.days, state.day, Number(slot), meal);
-    plan.cost = makeBasket(plan.days).total;
+    const {days, cost} = getReplacement(id, Number(slot), plan);
+    plan.days = days;
+    plan.cost = cost;
     state.checked.clear();
     dialog.close();
     showStep(3, false);

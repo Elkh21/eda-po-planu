@@ -1,0 +1,56 @@
+"use strict";
+
+const priceSources = {
+  butcher: ["«Мясник», Казань", "https://myasnik16.ru/product/myaso"],
+  lamb: ["«Мясник», мякоть для тушения", "https://myasnik16.ru/product/baranina"],
+  chicken: ["«Мясник», куриное филе", "https://myasnik16.ru/product/kurica/kurica-3"],
+  staples: ["Шопоклик, сравнение «Пятёрочки» и «Ленты» в Казани, 5 декабря 2026 г.", "https://kazan.shopoclick.ru/sravnenie/pyaterochka-lenta"],
+  oats: ["Шопоклик, овсяные хлопья в Казани", "https://kazan.shopoclick.ru/items/produkty/bakaleya/hlopya-myusli-kashi/hlopya-yasno-solnyishko-350-g"],
+  beans: ["Шопоклик, бобовые в Казани", "https://kazan.shopoclick.ru/items/produkty/bakaleya/bobovye"],
+  berries: ["Шопоклик, замороженные ягоды в Казани", "https://kazan.shopoclick.ru/items/produkty/zamorozka/zamorozka-yagody"],
+  broccoli: ["Шопоклик, замороженные овощи в Казани", "https://kazan.shopoclick.ru/items/produkty/zamorozka/zamorozka-ovoshchi-griby"],
+  official: ["Татарстанстат, средние цены на 26 октября 2026 г.", "https://16.rosstat.gov.ru/storage/mediabank/%D0%9E%20%D1%86%D0%B5%D0%BD%D0%B0%D1%85%20%D0%BD%D0%B0%20%D0%BF%D1%80%D0%BE%D0%B4.%D1%82%D0%BE%D0%B2.%2026.10.2026%D0%B3.pdf"],
+  fruit: ["Terravisor, средние цены в Казани за сентябрь 2026 г.", "https://terravisor.com/cities/prices/kazan"],
+  yogurt: ["Oltmanns, Казань", "https://oltmanns.ru/milk"],
+  pepper: ["BAZAR, Казань", "https://bazarkzn.ru/catalog/ovocshi/"],
+  pasta: ["«Лента», открытый каталог макарон", "https://lenta.com/catalog/makarony-31/?filter.vid-bakalejjnogo-izdeliya-17=celnozernovojj-6911689"],
+  bread: ["«Лента», открытый каталог хлеба", "https://lenta.com/catalog/iz-nashejj-pekarni-25568/?filter.tip-produkta-217=hleb-6747449"],
+  nuts: ["«Лента», открытый каталог орехов", "https://lenta.com/catalog/zdorovoe-pitanie-1879/?filter.vid-bakalejjnogo-izdeliya-17=greckijj-7766381"],
+  seeds: ["«Магнит», открытый каталог бакалеи", "https://magnit.ru/catalog/114123-molochnaya_produktsiya_syry_copy_10"],
+  fish: ["«Перекрёсток», открытый каталог минтая", "https://www.perekrestok.ru/catalog/mintay--268C46798"],
+};
+
+// Each size and price share a unit: grams, pieces for eggs, milliliters for oil.
+// Weighed items use a per-kilogram rate. Buckwheat uses the official per-kg
+// benchmark scaled to the 800 g pack used in the shopping estimate.
+const priceBook = {
+  oats: ["pack", 500, 74.50, "oats"],
+  rice: ["pack", 900, 128.99, "staples"],
+  buckwheat: ["pack", 800, 55.35, "official"],
+  pasta: ["pack", 450, 94.73, "pasta"],
+  bread: ["pack", 400, 84.19, "bread"],
+  chicken: ["weighed", 1000, 749, "chicken"],
+  turkey: ["weighed", 1000, 999, "butcher"],
+  beef: ["weighed", 1000, 995, "butcher"],
+  pork: ["weighed", 1000, 679, "butcher"],
+  lamb: ["weighed", 1000, 1179, "lamb"],
+  fish: ["pack", 400, 449.99, "fish"],
+  egg: ["piece", 10, 125.99, "staples"],
+  chickpeas: ["pack", 450, 89, "beans"],
+  lentils: ["pack", 450, 129, "beans"],
+  yogurt: ["pack", 450, 90, "yogurt"],
+  curd: ["pack", 200, 94.99, "staples"],
+  apple: ["weighed", 1000, 137, "fruit"],
+  banana: ["weighed", 1000, 140, "fruit"],
+  berries: ["pack", 300, 98, "berries"],
+  carrot: ["weighed", 1000, 35.06, "official"],
+  tomato: ["weighed", 1000, 157.17, "official"],
+  cucumber: ["weighed", 1000, 97.85, "official"],
+  broccoli: ["pack", 400, 179, "broccoli"],
+  potato: ["weighed", 1000, 42.49, "official"],
+  pepper: ["weighed", 1000, 250, "pepper"],
+  onion: ["weighed", 1000, 44.96, "official"],
+  oil: ["volume", 1000, 159.99, "staples"],
+  nuts: ["pack", 150, 210.52, "nuts"],
+  seeds: ["pack", 50, 39.99, "seeds"],
+};
